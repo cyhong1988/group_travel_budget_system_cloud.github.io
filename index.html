@@ -50,7 +50,7 @@
         .footer-signature { text-align: center; padding: 30px 0 20px 0; color: #bdc3c7; font-size: 12px; line-height: 1.6; margin-top: auto; }
         .drag-handle { cursor: grab; padding: 10px 20px; color: #ccc; font-size: 24px; position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; z-index: 10; touch-action: none; }
         .project-actions { position: absolute; left: 15px; bottom: 12px; display: flex; gap: 8px; }
-        h2 { margin: 0 0 15px 0; font-size: 1.2rem; border-left: 5px solid var(--primary); padding-left: 12px; display: flex; justify-content: space-between; align-items: center; }
+        h2 { margin: 0 0 15px 0; font-size: 1.2rem; border-left: 5px solid var(--primary); padding-left: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
         .btn-pill { background: var(--btn-bg); color: #4a90e2; border: none; padding: 6px 14px; border-radius: 20px; cursor: pointer; font-size: 0.75rem; font-weight: 600; margin: 0 2px; transition: 0.2s; }
         .btn-pill:active { transform: scale(0.96); }
         .btn-pill.del { color: var(--danger); background: #fff1f0; }
@@ -69,6 +69,73 @@
         .modal-content { background: white; max-width: 420px; margin: 20px auto; padding: 25px; border-radius: 24px; text-align: center; max-height: 90vh; overflow-y: auto; position: relative; }
         .mgmt-list { max-height: 180px; overflow-y: auto; margin-top: 10px; border: 1px solid #f0f0f0; padding: 8px; border-radius: 14px; background: #fafafa; }
         .mgmt-chip { display: flex; align-items: center; background: #fff; padding: 10px 14px; border-radius: 12px; font-size: 13px; border: 1px solid #f0f0f0; margin-bottom: 8px; }
+
+        /* 新增：日期收折與每日總計專用樣式 */
+        .date-group-header {
+            background: #f4f8fb;
+            cursor: pointer;
+            transition: background 0.15s ease;
+            user-select: none;
+        }
+        .date-group-header:hover {
+            background: #e9f2f9;
+        }
+        .date-group-header td {
+            padding: 10px 8px;
+            border-top: 2px solid #e1ecf4;
+            border-bottom: 1px solid #dce7f0;
+        }
+        .date-header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .date-header-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 700;
+            font-size: 14px;
+            color: var(--text);
+        }
+        .date-arrow {
+            display: inline-block;
+            width: 14px;
+            text-align: center;
+            color: var(--primary);
+            font-size: 12px;
+        }
+        .date-count {
+            font-size: 11px;
+            font-weight: 600;
+            color: #6c7a89;
+            background: #e4eef5;
+            padding: 1px 7px;
+            border-radius: 10px;
+        }
+        .date-total {
+            font-weight: 800;
+            font-size: 14px;
+            color: var(--danger);
+            white-space: nowrap;
+        }
+        .daily-cat-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-top: 6px;
+            padding-left: 20px;
+        }
+        .daily-cat-tag {
+            font-size: 10px;
+            background: #ffffff;
+            color: #52606d;
+            border: 1px solid #dce7f0;
+            padding: 2px 7px;
+            border-radius: 8px;
+            font-weight: 600;
+        }
 
         /* 照片上傳與預覽專用樣式 */
         .photo-upload-box {
@@ -238,8 +305,21 @@
             <div style="max-width:180px; margin:20px auto;"><canvas id="expenseChart"></canvas></div>
         </div>
         <div class="card">
-            <h2>📜 明細 <button class="btn-pill" onclick="openModal('importModal')" style="background:var(--line); color:white;">📥 智慧匯入</button></h2>
-            <div style="overflow-x:auto;"><table><thead><tr><th>日期</th><th>品項</th><th>金額(NT)</th><th style="text-align:right;">操作</th></tr></thead><tbody id="recordTableBody"></tbody></table></div>
+            <h2>
+                <span>📜 明細</span>
+                <div style="display:flex; align-items:center; gap:4px;">
+                    <button id="toggleAllDatesBtn" class="btn-pill" onclick="toggleAllDates()">全部收折</button>
+                    <button class="btn-pill" onclick="openModal('importModal')" style="background:var(--line); color:white;">📥 智慧匯入</button>
+                </div>
+            </h2>
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead>
+                        <tr><th>日期</th><th>品項</th><th>金額(NT)</th><th style="text-align:right;">操作</th></tr>
+                    </thead>
+                    <tbody id="recordTableBody"></tbody>
+                </table>
+            </div>
         </div>
         <div class="card">
             <h2>⚙️ 參數管理</h2>
@@ -349,6 +429,9 @@
     // 暫存新增與編輯中的照片 (壓縮後 Base64)
     let currentAddPhoto = null;
     let currentEditPhoto = null;
+
+    // 僅存於前端記憶體的日期收折狀態（不影響 localStorage 與 GAS 結構）
+    let collapsedDates = new Set();
 
     // 點擊 Modal 背景關閉視窗
     window.addEventListener('click', function(e) {
@@ -635,6 +718,7 @@
             photo: photoToSave || null
         };
         records.push(newRec);
+        collapsedDates.delete(newRec.date); // 新增後確保該日期為展開狀態
         localStorage.setItem(`records_${currentProjectId}`, JSON.stringify(records)); 
         render(); 
         await syncCloud();
@@ -644,6 +728,59 @@
         showTopStatus("✅ 儲存成功", "success");
 
         if(shouldShare) { const txt = generateFullText(); window.location.href = `https://line.me/R/msg/text/?${encodeURIComponent(txt)}`; }
+    }
+
+    // --- 日期收折切換邏輯 ---
+    function toggleDateGroup(dateStr) {
+        if (collapsedDates.has(dateStr)) {
+            collapsedDates.delete(dateStr);
+        } else {
+            collapsedDates.add(dateStr);
+        }
+        const isCollapsed = collapsedDates.has(dateStr);
+        const rows = document.querySelectorAll(`tr.record-row[data-date="${dateStr}"]`);
+        rows.forEach(row => {
+            row.style.display = isCollapsed ? 'none' : '';
+        });
+        const arrow = document.querySelector(`tr.date-group-header[data-date="${dateStr}"] .date-arrow`);
+        if (arrow) {
+            arrow.innerText = isCollapsed ? '▸' : '▾';
+        }
+        updateToggleAllBtn();
+    }
+
+    function toggleAllDates() {
+        const allDates = [...new Set(records.map(r => r.date))];
+        if (!allDates.length) return;
+        const shouldCollapse = allDates.some(d => !collapsedDates.has(d));
+        if (shouldCollapse) {
+            allDates.forEach(d => collapsedDates.add(d));
+        } else {
+            collapsedDates.clear();
+        }
+        document.querySelectorAll('tr.record-row').forEach(row => {
+            const d = row.getAttribute('data-date');
+            row.style.display = collapsedDates.has(d) ? 'none' : '';
+        });
+        document.querySelectorAll('tr.date-group-header').forEach(header => {
+            const d = header.getAttribute('data-date');
+            const arrow = header.querySelector('.date-arrow');
+            if (arrow) arrow.innerText = collapsedDates.has(d) ? '▸' : '▾';
+        });
+        updateToggleAllBtn();
+    }
+
+    function updateToggleAllBtn() {
+        const btn = document.getElementById('toggleAllDatesBtn');
+        if (!btn) return;
+        const allDates = [...new Set(records.map(r => r.date))];
+        if (!allDates.length) {
+            btn.style.display = 'none';
+            return;
+        }
+        btn.style.display = 'inline-block';
+        const allCollapsed = allDates.every(d => collapsedDates.has(d));
+        btn.innerText = allCollapsed ? '全部展開' : '全部收折';
     }
 
     // --- 區間查詢邏輯 ---
@@ -793,6 +930,7 @@
 
     function selectProject(id) {
         currentProjectId = id;
+        collapsedDates.clear(); // 切換旅程時重置收折狀態為全展開
         localStorage.setItem(`last_project_id_${groupCode}`, id); 
         const proj = projects.find(p => p.id === id); if(!proj) return;
         document.getElementById('current-project-name').innerText = proj.name;
@@ -809,21 +947,64 @@
         const tbody = document.getElementById('recordTableBody');
         tbody.innerHTML = ''; 
         let total = 0, stats = {}, payerTotals = {};
-        
+        const groups = {};
+        const dateOrder = [];
+
         records.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).forEach(r => {
-            const twd = Math.round(r.amount * r.rate); 
+            const twd = Math.round(r.amount * (r.rate || 1)); 
             total += twd; 
             stats[r.category] = (stats[r.category] || 0) + twd;
-            
             payerTotals[r.payer] = (payerTotals[r.payer] || 0) + twd;
-            
-            let tagsHtml = `<span class="tag">${r.payer}</span><span class="tag">${r.category}</span><span class="tag">${r.method}</span>`;
-            if (r.currency && r.currency !== 'TWD') tagsHtml += `<span class="tag" style="background:#e3f2fd; color:#1976d2;">${r.amount.toLocaleString()} ${r.currency}</span>`;
-            
-            const photoBadgeHtml = r.photo ? `<span class="photo-badge" onclick="viewRecordPhoto(${r.id})" title="點擊檢視帳單照片">🖼️ 照片</span>` : '';
-            
-            tbody.innerHTML += `<tr><td>${r.date.substring(5).replace('-', '/')}</td><td><b>${r.item}</b>${photoBadgeHtml}<br>${tagsHtml}</td><td style="color:var(--danger);font-weight:bold;">$${twd.toLocaleString()}</td><td style="text-align:right; white-space:nowrap;"><button class="btn-pill" onclick="copyRecord(${r.id})" title="複製">📋</button><button class="btn-pill" onclick="openEdit(${r.id})" title="編輯">✏️</button><button class="btn-pill del" onclick="deleteRecord(${r.id})" title="刪除">🗑️</button></td></tr>`;
+
+            if (!groups[r.date]) {
+                groups[r.date] = { items: [], dayTotal: 0, catTotals: {} };
+                dateOrder.push(r.date);
+            }
+            groups[r.date].items.push(r);
+            groups[r.date].dayTotal += twd;
+            groups[r.date].catTotals[r.category] = (groups[r.date].catTotals[r.category] || 0) + twd;
         });
+
+        let tableHtml = '';
+        dateOrder.forEach(dateStr => {
+            const group = groups[dateStr];
+            const isCollapsed = collapsedDates.has(dateStr);
+            const displayDate = dateStr.substring(5).replace('-', '/');
+            const arrowChar = isCollapsed ? '▸' : '▾';
+
+            const catSummaryHtml = Object.keys(group.catTotals)
+                .sort((a, b) => group.catTotals[b] - group.catTotals[a])
+                .map(cat => `<span class="daily-cat-tag">${cat} $${group.catTotals[cat].toLocaleString()}</span>`)
+                .join('');
+
+            tableHtml += `<tr class="date-group-header" data-date="${dateStr}" onclick="toggleDateGroup('${dateStr}')">
+                <td colspan="4">
+                    <div class="date-header-top">
+                        <div class="date-header-left">
+                            <span class="date-arrow">${arrowChar}</span>
+                            <span>${displayDate}</span>
+                            <span class="date-count">${group.items.length} 筆</span>
+                        </div>
+                        <div class="date-total">當日 NT$ ${group.dayTotal.toLocaleString()}</div>
+                    </div>
+                    <div class="daily-cat-summary">${catSummaryHtml}</div>
+                </td>
+            </tr>`;
+
+            group.items.forEach(r => {
+                const twd = Math.round(r.amount * (r.rate || 1));
+                let tagsHtml = `<span class="tag">${r.payer}</span><span class="tag">${r.category}</span><span class="tag">${r.method}</span>`;
+                if (r.currency && r.currency !== 'TWD') tagsHtml += `<span class="tag" style="background:#e3f2fd; color:#1976d2;">${r.amount.toLocaleString()} ${r.currency}</span>`;
+                
+                const photoBadgeHtml = r.photo ? `<span class="photo-badge" onclick="viewRecordPhoto(${r.id})" title="點擊檢視帳單照片">🖼️ 照片</span>` : '';
+                const hideStyle = isCollapsed ? 'style="display:none;"' : '';
+
+                tableHtml += `<tr class="record-row" data-date="${dateStr}" ${hideStyle}><td>${displayDate}</td><td><b>${r.item}</b>${photoBadgeHtml}<br>${tagsHtml}</td><td style="color:var(--danger);font-weight:bold;">$${twd.toLocaleString()}</td><td style="text-align:right; white-space:nowrap;"><button class="btn-pill" onclick="copyRecord(${r.id})" title="複製">📋</button><button class="btn-pill" onclick="openEdit(${r.id})" title="編輯">✏️</button><button class="btn-pill del" onclick="deleteRecord(${r.id})" title="刪除">🗑️</button></td></tr>`;
+            });
+        });
+
+        tbody.innerHTML = tableHtml || '<tr><td colspan="4" style="text-align:center;color:#999;padding:20px;">尚無消費紀錄</td></tr>';
+        updateToggleAllBtn();
         
         document.getElementById('totalDisplay').innerText = `NT$ ${total.toLocaleString()}`; 
         
