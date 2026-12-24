@@ -430,8 +430,26 @@
     let currentAddPhoto = null;
     let currentEditPhoto = null;
 
-    // 僅存於前端記憶體的日期收折狀態（不影響 localStorage 與 GAS 結構）
+    // 記憶日期收折狀態 (使用 last_ 開頭存於 localStorage，不影響 GAS 結構)
     let collapsedDates = new Set();
+
+    function saveCollapsedState() {
+        if (!currentProjectId) return;
+        localStorage.setItem(`last_collapsed_dates_${currentProjectId}`, JSON.stringify(Array.from(collapsedDates)));
+    }
+
+    function loadCollapsedState() {
+        if (!currentProjectId) {
+            collapsedDates = new Set();
+            return;
+        }
+        try {
+            const saved = JSON.parse(localStorage.getItem(`last_collapsed_dates_${currentProjectId}`));
+            collapsedDates = Array.isArray(saved) ? new Set(saved) : new Set();
+        } catch (e) {
+            collapsedDates = new Set();
+        }
+    }
 
     // 點擊 Modal 背景關閉視窗
     window.addEventListener('click', function(e) {
@@ -719,6 +737,7 @@
         };
         records.push(newRec);
         collapsedDates.delete(newRec.date); // 新增後確保該日期為展開狀態
+        saveCollapsedState();
         localStorage.setItem(`records_${currentProjectId}`, JSON.stringify(records)); 
         render(); 
         await syncCloud();
@@ -746,6 +765,7 @@
         if (arrow) {
             arrow.innerText = isCollapsed ? '▸' : '▾';
         }
+        saveCollapsedState();
         updateToggleAllBtn();
     }
 
@@ -767,6 +787,7 @@
             const arrow = header.querySelector('.date-arrow');
             if (arrow) arrow.innerText = collapsedDates.has(d) ? '▸' : '▾';
         });
+        saveCollapsedState();
         updateToggleAllBtn();
     }
 
@@ -930,7 +951,7 @@
 
     function selectProject(id) {
         currentProjectId = id;
-        collapsedDates.clear(); // 切換旅程時重置收折狀態為全展開
+        loadCollapsedState(); // 讀取該旅程上一次的收折狀態
         localStorage.setItem(`last_project_id_${groupCode}`, id); 
         const proj = projects.find(p => p.id === id); if(!proj) return;
         document.getElementById('current-project-name').innerText = proj.name;
